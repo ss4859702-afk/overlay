@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
@@ -15,6 +16,9 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.TextView
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 data class Particle(
@@ -78,7 +82,37 @@ class OverlayService : Service() {
         } catch (_: Exception) {
         }
 
+        createBubble(overlayType)
         handler.post(tick)
+    }
+
+    private fun createBubble(overlayType: Int) {
+        val bubbleView = TextView(this).apply {
+            text = "OV"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(150, 30, 30, 30))
+        }
+
+        val bParams = WindowManager.LayoutParams(
+            dp(42),
+            dp(42),
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(16)
+            y = dp(120)
+        }
+
+        try {
+            wm.addView(bubbleView, bParams)
+            bubble = bubbleView
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
@@ -130,13 +164,39 @@ class OverlayService : Service() {
                 }
             }
 
+            drawSun(canvas, w, h)
             drawWeather(canvas, w, h)
             drawCrosshair(canvas, w, h)
         }
 
+        private fun drawSun(canvas: Canvas, w: Int, h: Int) {
+            if (!prefs.getBoolean("sun_enabled", false)) return
+
+            val cx = w * 0.8f + cos(sunAngle) * dp(18)
+            val cy = h * 0.2f + sin(sunAngle) * dp(12)
+            val radius = dp(90).toFloat()
+            val key = (w shl 16) xor h
+
+            if (sunShader == null || sunShaderKey != key) {
+                sunShaderKey = key
+                sunShader = RadialGradient(
+                    cx,
+                    cy,
+                    radius,
+                    Color.argb(110, 255, 220, 120),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+            }
+
+            paint.style = Paint.Style.FILL
+            paint.shader = sunShader
+            canvas.drawCircle(cx, cy, radius, paint)
+            paint.shader = null
+        }
+
         private fun drawWeather(canvas: Canvas, w: Int, h: Int) {
-            val enabled = prefs.getBoolean("weather_enabled", false)
-            if (!enabled) return
+            if (!prefs.getBoolean("weather_enabled", false)) return
 
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(120, 180, 220, 255)
@@ -155,9 +215,6 @@ class OverlayService : Service() {
         }
 
         private fun drawCrosshair(canvas: Canvas, w: Int, h: Int) {
-            val enabled = prefs.getBoolean("crosshair_enabled", false)
-            if (!enabled) return
-
             val cx = w / 2f
             val cy = h / 2f
             val gap = dp(6).toFloat()
@@ -165,12 +222,7 @@ class OverlayService : Service() {
 
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat().coerceAtLeast(2f)
-            paint.color = Color.argb(210, 0, 255, 140)
+            paint.color = Color.argb(220, 0, 255, 140)
 
-            canvas.drawLine(cx - gap - len, cy, cx - gap, cy, paint)
-            canvas.drawLine(cx + gap, cy, cx + gap + len, cy, paint)
-            canvas.drawLine(cx, cy - gap - len, cx, cy - gap, paint)
-            canvas.drawLine(cx, cy + gap, cx, cy + gap + len, paint)
-        }
-    }
-}
+            canvas.drawCircle(cx, cy,
+                              
